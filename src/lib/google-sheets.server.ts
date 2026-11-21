@@ -178,6 +178,37 @@ function loggedHoursForUpdates(
   );
 }
 
+// Never truncate the manual export at Supabase's first page.
+const SHEETS_PAGE_SIZE = 500;
+
+async function loadAllSheetRows(
+  fetchPage: (first: number, last: number) => Promise<any>,
+): Promise<any[]> {
+  const all: any[] = [];
+
+  for (let first = 0; ; first += SHEETS_PAGE_SIZE) {
+    const { data, error } = await fetchPage(
+      first,
+      first + SHEETS_PAGE_SIZE - 1,
+    );
+
+    if (error) {
+      throw new Error(
+        error.message ?? "Unable to prepare Google Sheets data."
+      );
+    }
+
+    const page = data ?? [];
+    all.push(...page);
+
+    if (page.length < SHEETS_PAGE_SIZE) {
+      break;
+    }
+  }
+
+  return all;
+}
+
 export async function syncGoogleSheetsSnapshot():
   Promise<GoogleSheetsSyncResult> {
   const {
@@ -195,139 +226,79 @@ export async function syncGoogleSheetsSnapshot():
     );
   }
 
-  /*
-   * Generated Supabase types are currently behind
-   * the real database schema, so keep the cast local.
-   */
   const admin =
     supabaseAdmin as any;
 
   const [
-    {
-      data:
-        profiles,
-      error:
-        profilesError,
-    },
+    profiles,
+    teams,
+    projects,
+    tasks,
+    assignments,
+    updates,
+  ] = await Promise.all([
+    loadAllSheetRows(async (first, last) =>
+      await admin
+        .from("profiles")
+        .select("id, name")
+        .order("id")
+        .range(first, last)
+    ),
 
-    {
-      data:
-        teams,
-      error:
-        teamsError,
-    },
+    loadAllSheetRows(async (first, last) =>
+      await admin
+        .from("teams")
+        .select("id, name")
+        .order("id")
+        .range(first, last)
+    ),
 
-    {
-      data:
-        projects,
-      error:
-        projectsError,
-    },
-
-    {
-      data:
-        tasks,
-      error:
-        tasksError,
-    },
-
-    {
-      data:
-        assignments,
-      error:
-        assignmentsError,
-    },
-
-    {
-      data:
-        updates,
-      error:
-        updatesError,
-    },
-  ] =
-    await Promise.all([
-      admin
-        .from(
-          "profiles",
-        )
+    // Include archived and deleted work in historical exports.
+    loadAllSheetRows(async (first, last) =>
+      await admin
+        .from("projects")
         .select(
-          "id, name",
-        ),
-
-      admin
-        .from(
-          "teams",
+          "id, name, description, team_id, owner_id, priority, status, deadline, blocked_reason, created_by, archived_at, deleted_at, created_at, updated_at"
         )
+        .order("name")
+        .order("id")
+        .range(first, last)
+    ),
+
+    loadAllSheetRows(async (first, last) =>
+      await admin
+        .from("tasks")
         .select(
-          "id, name",
-        ),
-
-      /*
-       * Never filter archived/deleted work items here.
-       * Google Sheets doubles as the historical record.
-       */
-      admin
-        .from(
-          "projects",
+          "id, title, description, team_id, owner_id, project_id, priority, status, deadline, blocked_reason, created_by, archived_at, deleted_at, created_at, updated_at"
         )
+        .order("deadline", {
+          ascending: true,
+          nullsFirst: false,
+        })
+        .order("id")
+        .range(first, last)
+    ),
+
+    loadAllSheetRows(async (first, last) =>
+      await admin
+        .from("task_assignees")
+        .select("task_id, user_id")
+        .order("task_id")
+        .order("user_id")
+        .range(first, last)
+    ),
+
+    loadAllSheetRows(async (first, last) =>
+      await admin
+        .from("work_updates")
         .select(
-          "id, name, description, team_id, owner_id, priority, status, deadline, blocked_reason, created_by, archived_at, deleted_at, created_at, updated_at",
+          "id, task_id, project_id, author_id, body, source, duration_ms, created_at, updated_at"
         )
-        .order(
-          "name",
-        ),
-
-      admin
-        .from(
-          "tasks",
-        )
-        .select(
-          "id, title, description, team_id, owner_id, project_id, priority, status, deadline, blocked_reason, created_by, archived_at, deleted_at, created_at, updated_at",
-        )
-        .order(
-          "deadline",
-          {
-            ascending:
-              true,
-          },
-        ),
-
-      admin
-        .from(
-          "task_assignees",
-        )
-        .select(
-          "task_id, user_id",
-        ),
-
-      admin
-        .from(
-          "work_updates",
-        )
-        .select(
-          "id, task_id, project_id, author_id, body, source, duration_ms, created_at, updated_at",
-        )
-        .order(
-          "created_at",
-          {
-            ascending:
-              false,
-          },
-        ),
-    ]);
-
-  if (
-    profilesError ||
-    teamsError ||
-    projectsError ||
-    tasksError ||
-    assignmentsError ||
-    updatesError
-  ) {
-    throw new Error(
-      "Unable to prepare Google Sheets data.",
-    );
-  }
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(first, last)
+    ),
+  ]);
 
   const profileMap =
     new Map<
@@ -985,45 +956,11 @@ export async function syncGoogleSheetsSnapshot():
 }
 
 /*
- * Automatic sync must never make a normal
- * POM task/project mutation fail.
- *
- * Updates from Clock/manual notes are included in the
- * next normal snapshot, but they do NOT trigger a new
- * Google Sheets sync on their own. This keeps usage cheap.
- * Admin can always use the manual Sync Sheets button.
+ * Automatic exports are disabled.
+ * Existing mutation handlers may still call this helper,
+ * but it does not read the DB or contact Google Sheets.
+ * Only the admin-only manual endpoint performs an export.
  */
-// Coalesce overlapping automatic snapshots in the same server instance.
-// Unlike a timer-based debounce, the caller still awaits a completed sync.
-// A distributed, cross-instance solution would require a durable job queue or
-// extending the Google Apps Script receiver to support incremental updates.
-let inFlightAutomaticSnapshot: Promise<void> | null = null;
-let needsAnotherSnapshot = false;
-
-export async function safeSyncGoogleSheetsSnapshot() {
-  if (!googleSheetsConfigured()) return;
-
-  needsAnotherSnapshot = true;
-  if (!inFlightAutomaticSnapshot) {
-    // Schedule the first snapshot in a microtask so simultaneous mutations
-    // in this instance can share a single DB scan. Mid-flight writes still
-    // request a catch-up snapshot for correctness.
-    inFlightAutomaticSnapshot = Promise.resolve().then(async () => {
-      try {
-        do {
-          needsAnotherSnapshot = false;
-          try {
-            await syncGoogleSheetsSnapshot();
-          } catch (error) {
-            // Preserve the existing best-effort behavior for task mutations.
-            console.error("[google-sheets] Automatic sync failed", error);
-          }
-        } while (needsAnotherSnapshot);
-      } finally {
-        inFlightAutomaticSnapshot = null;
-      }
-    });
-  }
-
-  await inFlightAutomaticSnapshot;
+export async function safeSyncGoogleSheetsSnapshot(): Promise<void> {
+  // Deliberate no-op.
 }

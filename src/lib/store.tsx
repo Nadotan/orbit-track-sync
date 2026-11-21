@@ -41,6 +41,8 @@ import type {
 
 const SESSION_KEY = "chrona-active-session";
 const DIRECTORY_CACHE_MS = 60_000;
+const SHARED_DIRECTORY_STALE_MS = 10 * 60_000;
+const ROLE_DIRECTORY_STALE_MS = 5 * 60_000;
 
 interface ActiveSession {
   userId: string;
@@ -118,8 +120,6 @@ async function fetchDb(
   currentUserId: string,
   queryClient: QueryClient,
 ): Promise<Db> {
-  // Shared data first; role determines whether large historical datasets
-  // are needed by this user.
   const [
     teams,
     profiles,
@@ -128,19 +128,55 @@ async function fetchDb(
     rsvps,
     memberships,
   ] = await Promise.all([
-    supabase
-      .from("teams")
-      .select("id, name")
-      .order("name"),
+    queryClient.fetchQuery({
+      queryKey: ["pom-store-part", currentUserId, "teams"],
+      staleTime: SHARED_DIRECTORY_STALE_MS,
+      queryFn: async () => {
+        const result = await supabase
+          .from("teams")
+          .select("id, name")
+          .order("name");
 
-    supabase
-      .from("profiles")
-      .select("id, name, avatar_url, team_id, created_at")
-      .order("name"),
+        if (result.error) {
+          throw new Error(result.error.message);
+        }
 
-    supabase
-      .from("user_roles")
-      .select("user_id, role"),
+        return result;
+      },
+    }),
+
+    queryClient.fetchQuery({
+      queryKey: ["pom-store-part", currentUserId, "profiles"],
+      staleTime: SHARED_DIRECTORY_STALE_MS,
+      queryFn: async () => {
+        const result = await supabase
+          .from("profiles")
+          .select("id, name, avatar_url, team_id, created_at")
+          .order("name");
+
+        if (result.error) {
+          throw new Error(result.error.message);
+        }
+
+        return result;
+      },
+    }),
+
+    queryClient.fetchQuery({
+      queryKey: ["pom-store-part", currentUserId, "roles"],
+      staleTime: ROLE_DIRECTORY_STALE_MS,
+      queryFn: async () => {
+        const result = await supabase
+          .from("user_roles")
+          .select("user_id, role");
+
+        if (result.error) {
+          throw new Error(result.error.message);
+        }
+
+        return result;
+      },
+    }),
 
     supabase
       .from("meetings")
@@ -151,10 +187,30 @@ async function fetchDb(
       .from("rsvps")
       .select("id, user_id, meeting_id, status, created_at, cancelled"),
 
-    supabase
-      .from("team_members")
-      .select("user_id, team_id"),
+    queryClient.fetchQuery({
+      queryKey: ["pom-store-part", currentUserId, "memberships"],
+      staleTime: SHARED_DIRECTORY_STALE_MS,
+      queryFn: async () => {
+        const result = await supabase
+          .from("team_members")
+          .select("user_id, team_id");
+
+        if (result.error) {
+          throw new Error(result.error.message);
+        }
+
+        return result;
+      },
+    }),
   ]);
+
+  const failedRead = [meetings, rsvps].find(
+    (result) => result.error,
+  );
+
+  if (failedRead?.error) {
+    throw new Error(failedRead.error.message);
+  }
 
   const isAdmin = (roles.data ?? []).some(
     (role) =>
@@ -392,10 +448,19 @@ export function AppStoreProvider({
   const db = data ?? emptyDb;
 
   const refresh = useCallback(() => {
+    for (const part of ["teams", "profiles", "roles", "memberships"]) {
+      void queryClient.invalidateQueries({
+        queryKey: ["pom-store-part", userId, part],
+        exact: true,
+        refetchType: "none",
+      });
+    }
+
     void queryClient.invalidateQueries({
-      queryKey: ["chrona-db"],
+      queryKey: ["chrona-db", userId],
+      exact: true,
     });
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   const currentUser: Profile = useMemo(() => {
     const databaseProfile = db.profiles.find(
@@ -444,8 +509,7 @@ export function AppStoreProvider({
     [db.teams],
   );
 
-  // This is the legacy Admin Activity feed, NOT user_notifications.
-  // Admins get the inserted row back so RSVP writes do not refetch every table.
+  // Admin Activity is separate from user_notifications.
   const notify = useCallback(
     async (message: string, tone: AppNotification["tone"]) => {
       if (currentUser.role === "Admin") {
@@ -460,22 +524,26 @@ export function AppStoreProvider({
           return;
         }
 
-        queryClient.setQueryData<Db>(["chrona-db", userId], (previous) =>
-          previous
-            ? {
-                ...previous,
-                notifications: [
-                  {
-                    id: inserted.id,
-                    message: inserted.message,
-                    createdAt: inserted.created_at,
-                    read: inserted.read,
-                    tone: inserted.tone as AppNotification["tone"],
-                  },
-                  ...previous.notifications.filter((item) => item.id !== inserted.id),
-                ],
-              }
-            : previous,
+        queryClient.setQueryData<Db>(
+          ["chrona-db", userId],
+          (previous) =>
+            previous
+              ? {
+                  ...previous,
+                  notifications: [
+                    {
+                      id: inserted.id,
+                      message: inserted.message,
+                      createdAt: inserted.created_at,
+                      read: inserted.read,
+                      tone: inserted.tone as AppNotification["tone"],
+                    },
+                    ...previous.notifications.filter(
+                      (item) => item.id !== inserted.id
+                    ),
+                  ],
+                }
+              : previous,
         );
         return;
       }
@@ -622,11 +690,11 @@ export function AppStoreProvider({
           return;
         }
 
-        // Fetch only the updated RSVP instead of reloading all shared tables.
-        // Keep the original upsert behavior independent of this read.
         const { data: savedRsvp, error: readError } = await supabase
           .from("rsvps")
-          .select("id, user_id, meeting_id, status, created_at, cancelled")
+          .select(
+            "id, user_id, meeting_id, status, created_at, cancelled"
+          )
           .eq("user_id", userId)
           .eq("meeting_id", meetingId)
           .maybeSingle();
@@ -654,19 +722,14 @@ export function AppStoreProvider({
                       !(
                         rsvp.userId === userId &&
                         rsvp.meetingId === meetingId
-                      ),
+                      )
                   ),
                   updatedRsvp,
                 ],
               };
             },
           );
-
-          // The local RSVP cache is already updated. Marking it stale here
-          // would trigger a FULL shared-data reload on the next tab focus,
-          // defeating the existing five-minute React Query cache.
         } else {
-          // Preserve correct behavior if the supplementary read is unavailable.
           refresh();
         }
 
@@ -681,17 +744,12 @@ export function AppStoreProvider({
               ? `${currentUser.name} cancelled attendance for ${meetingTitle}.`
               : `${currentUser.name} can't attend ${meetingTitle}.`;
 
-        // Write exactly once to Admin Activity.
         await notify(
           activityMessage,
           status === "Attending" ? "positive" : "negative",
         );
 
-        // RSVP responses are recorded in Admin Activity only.
-        // Do not invoke the push server function for RSVP changes.
-
-        // Admin Activity is updated from the insert result inside notify().
-        // Do not reload all shared tables after an RSVP change.
+        // RSVP responses are logged in Admin Activity only.
       })();
     },
 
@@ -732,7 +790,23 @@ export function AppStoreProvider({
           }).catch(() => undefined);
         }
 
-        refresh();
+        if (createdMeeting?.id) {
+          queryClient.setQueryData<Db>(
+            ["chrona-db", userId],
+            (previous) =>
+              previous
+                ? {
+                    ...previous,
+                    meetings: [
+                      ...previous.meetings,
+                      { ...meeting, id: createdMeeting.id },
+                    ],
+                  }
+                : previous,
+          );
+        } else {
+          refresh();
+        }
       })();
     },
 
@@ -777,7 +851,20 @@ export function AppStoreProvider({
           return;
         }
 
-        refresh();
+        queryClient.setQueryData<Db>(
+          ["chrona-db", userId],
+          (previous) =>
+            previous
+              ? {
+                  ...previous,
+                  meetings: previous.meetings.map((item) =>
+                    item.id === id
+                      ? { ...item, ...patch }
+                      : item
+                  ),
+                }
+              : previous,
+        );
       })();
     },
 
@@ -799,7 +886,20 @@ export function AppStoreProvider({
           return;
         }
 
-        refresh();
+        queryClient.setQueryData<Db>(
+          ["chrona-db", userId],
+          (previous) =>
+            previous
+              ? {
+                  ...previous,
+                  meetings: previous.meetings.map((item) =>
+                    item.id === id
+                      ? { ...item, locked: !meeting.locked }
+                      : item
+                  ),
+                }
+              : previous,
+        );
       })();
     },
 
@@ -815,7 +915,21 @@ export function AppStoreProvider({
           return;
         }
 
-        refresh();
+        queryClient.setQueryData<Db>(
+          ["chrona-db", userId],
+          (previous) =>
+            previous
+              ? {
+                  ...previous,
+                  meetings: previous.meetings.filter(
+                    (item) => item.id !== id
+                  ),
+                  rsvps: previous.rsvps.filter(
+                    (item) => item.meetingId !== id
+                  ),
+                }
+              : previous,
+        );
       })();
     },
 
@@ -835,10 +949,6 @@ export function AppStoreProvider({
       })();
     },
 
-    /*
-     * Multi-team membership remains backed by team_members.
-     * profiles.team_id stores the first team for older views.
-     */
     setUserTeams: (targetUserId, teamIds) => {
       void (async () => {
         const unique = Array.from(new Set(teamIds));
@@ -952,16 +1062,20 @@ export function AppStoreProvider({
           return;
         }
 
-        queryClient.setQueryData<Db>(["chrona-db", userId], (previous) =>
-          previous
-            ? {
-                ...previous,
-                notifications: previous.notifications.map((notification) => ({
-                  ...notification,
-                  read: true,
-                })),
-              }
-            : previous,
+        queryClient.setQueryData<Db>(
+          ["chrona-db", userId],
+          (previous) =>
+            previous
+              ? {
+                  ...previous,
+                  notifications: previous.notifications.map(
+                    (notification) => ({
+                      ...notification,
+                      read: true,
+                    })
+                  ),
+                }
+              : previous,
         );
       })();
     },
@@ -975,7 +1089,8 @@ export function AppStoreProvider({
             : {}),
 
           ...(patch.avatarUrl !== undefined
-            ? { avatar_url: patch.avatarUrl } : {}),
+            ? { avatar_url: patch.avatarUrl }
+            : {}),
         })
         .eq("id", userId);
 
@@ -1074,7 +1189,7 @@ export function AppStoreProvider({
               ? previous.profiles.map((existingProfile) =>
                   existingProfile.id === userId
                     ? profile
-                    : existingProfile,
+                    : existingProfile
                 )
               : [...previous.profiles, profile],
           };
@@ -1091,6 +1206,15 @@ export function AppStoreProvider({
       persistSession(null);
       await queryClient.cancelQueries();
       queryClient.clear();
+
+      try {
+        window.localStorage.removeItem(
+          "pom-device-query-snapshots-v1"
+        );
+      } catch {
+        // Browser storage may be disabled.
+      }
+
       await supabase.auth.signOut();
     },
   };
