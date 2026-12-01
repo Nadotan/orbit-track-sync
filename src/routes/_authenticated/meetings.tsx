@@ -24,6 +24,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { ClosingProcedureButton, SwipeToggle } from "@/components/workshop-swipe";
 import {
   Dialog,
   DialogContent,
@@ -385,42 +386,14 @@ function MeetingsPage() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center justify-center gap-3 rounded-2xl border border-border bg-background/70 px-4 py-3">
-            <span
-              className={cn(
-                "text-sm font-semibold transition-colors",
-                workshop?.isOpen === false
-                  ? "text-destructive"
-                  : "text-muted-foreground",
-              )}
-            >
-              Closed
-            </span>
-
-            <Switch
-              checked={workshop?.isOpen ?? false}
+          <div className="flex shrink-0 flex-col items-stretch gap-3 sm:items-end">
+            <SwipeToggle
+              isOpen={workshop?.isOpen ?? false}
               disabled={workshopLoading || workshopSaving || !workshop}
-              onCheckedChange={(checked) =>
-                void handleWorkshopChange(checked)
-              }
-              aria-label="Workshop open or closed"
-              className="data-[state=checked]:bg-success data-[state=unchecked]:bg-destructive"
+              saving={workshopSaving}
+              onChange={(next) => void handleWorkshopChange(next)}
             />
-
-            <span
-              className={cn(
-                "text-sm font-semibold transition-colors",
-                workshop?.isOpen === true
-                  ? "text-success"
-                  : "text-muted-foreground",
-              )}
-            >
-              Open
-            </span>
-
-            {workshopSaving && (
-              <Loader2 className="size-4 animate-spin text-muted-foreground" />
-            )}
+            <ClosingProcedureButton />
           </div>
         </div>
       </section>
