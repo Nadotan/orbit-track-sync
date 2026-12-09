@@ -6,13 +6,6 @@ export const PREFERENCE_DEFINITIONS = {
       "Remind me if my Clock has been running for a long time or POM closes while it is still running.",
   },
 
-  workshop_clock_start_reminder: {
-    defaultEnabled: true,
-    title: "Workshop Clock reminder",
-    description:
-      "When the workshop opens and my Clock is off, remind me to start it.",
-  },
-
   new_meeting_notifications: {
     defaultEnabled: false,
     title: "New meeting push notifications",

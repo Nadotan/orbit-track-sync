@@ -16,7 +16,6 @@ import {
 } from "date-fns";
 import {
   AlarmClock,
-  BellRing,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -126,12 +125,6 @@ function preferenceIcon(
     key === "clock_reminders"
   ) {
     return AlarmClock;
-  }
-
-  if (
-    key === "workshop_clock_start_reminder"
-  ) {
-    return BellRing;
   }
 
   return CalendarDays;

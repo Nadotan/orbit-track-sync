@@ -288,180 +288,34 @@ export const setWorkshopStatus =
         let pushesSent =
           0;
 
-        /*
-         * Only Closed -> Open
-         * creates a Start Clock reminder.
-         */
-        if (
-          data.isOpen
-        ) {
+        // Only a Closed -> Open transition announces the workshop opening.
+        if (data.isOpen) {
           try {
-            const {
-              data:
-                profiles,
-
-              error:
-                profilesError,
-            } =
-              await admin
-                .from(
-                  "profiles",
-                )
-                .select(
-                  "id",
-                );
-
-            if (
-              profilesError
-            ) {
-              console.error(
-                "[workshop] Failed to load reminder audience",
-                profilesError,
-              );
-            } else {
-              const candidateIds =
-                (
-                  profiles ??
-                  []
-                )
-                  .map(
-                    (
-                      profile:
-                        any,
-                    ) =>
-                      profile.id as string,
-                  )
-                  .filter(
-                    (
-                      userId:
-                        string,
-                    ) =>
-                      userId !==
-                      context.userId,
-                  );
-
-              const {
-                filterUsersByPreference,
-              } =
-                await import(
-                  "./preferences.server"
-                );
-
-              const optedInIds =
-                await filterUsersByPreference(
-                  candidateIds,
-                  "workshop_clock_start_reminder",
-                );
-
-              if (
-                optedInIds.length >
-                0
-              ) {
-                const {
-                  data:
-                    runningTimers,
-
-                  error:
-                    timerError,
-                } =
-                  await admin
-                    .from(
-                      "active_timers",
-                    )
-                    .select(
-                      "user_id",
-                    )
-                    .in(
-                      "user_id",
-                      optedInIds,
-                    );
-
-                if (
-                  timerError
-                ) {
-                  console.error(
-                    "[workshop] Failed to check running Clocks",
-                    timerError,
-                  );
-                } else {
-                  const runningUserIds =
-                    new Set<
-                      string
-                    >(
-                      (
-                        runningTimers ??
-                        []
-                      ).map(
-                        (
-                          timer:
-                            any,
-                        ) =>
-                          timer.user_id as string,
-                      ),
-                    );
-
-                  const {
-                    mentorUserIds,
-                  } =
-                    await import(
-                      "./push.server"
-                    );
-
-                  const mentorIds =
-                    await mentorUserIds();
-
-                  const reminderUserIds =
-                    optedInIds.filter(
-                      (
-                        userId,
-                      ) =>
-                        !runningUserIds.has(
-                          userId,
-                        ) &&
-                        !mentorIds.has(
-                          userId,
-                        ),
-                    );
-
-                  if (
-                    reminderUserIds.length >
-                    0
-                  ) {
-                    const {
-                      sendPushToUsers,
-                    } =
-                      await import(
-                        "./push.server"
-                      );
-
-                    pushesSent =
-                      await sendPushToUsers(
-                        reminderUserIds,
-                        {
-                          title:
-                            "Workshop opened",
-
-                          body:
-                            `${actorName} opened the workshop. Start your Clock.`,
-
-                          url:
-                            "/",
-
-                          tag:
-                            "workshop-clock-start",
-                        },
-                      );
-                  }
-                }
-              }
+            const recipientIds = new Set<string>();
+            const pageSize = 1000;
+            for (let offset = 0; ; offset += pageSize) {
+              const { data: profiles, error } = await admin
+                .from("profiles")
+                .select("id")
+                .order("id")
+                .range(offset, offset + pageSize - 1);
+              if (error) throw new Error("Unable to load workshop notification audience.");
+              const rows = (profiles ?? []) as { id: string }[];
+              for (const profile of rows) recipientIds.add(profile.id);
+              if (rows.length < pageSize) break;
             }
-          } catch (
-            pushError
-          ) {
-            console.error(
-              "[workshop] Failed to send workshop Clock reminder",
-              pushError,
-            );
+
+            if (recipientIds.size > 0) {
+              const { sendPushToUsers } = await import("./push.server");
+              pushesSent = await sendPushToUsers([...recipientIds], {
+                title: "Workshop opened",
+                body: `${actorName} opened the workshop.`,
+                url: "/meetings",
+                tag: "workshop-opened",
+              });
+            }
+          } catch (pushError) {
+            console.error("[workshop] Failed to send workshop opening notification", pushError);
           }
         }
 

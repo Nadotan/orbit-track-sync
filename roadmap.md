@@ -13,3 +13,6 @@
 - [x] Add missing phone pushes for task and Clock mentions.
 - [x] Verify overdue, meeting, RSVP, Clock, poll, workshop, and admin push paths.
 - [x] Validate the app and notification sweep after fixes.
+
+- [x] Remove the optional workshop alert toggle and notify every member on opening.
+- [x] Verify workshop notification recipients and retired preferences: nine tests passed; signed-in profile inspection was redirected to onboarding; no live broadcast sent.
