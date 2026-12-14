@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add password reset request and public recovery screens.
+- [x] Verify recovery validation, request errors, and password updates: seven unit tests and five browser checks passed with mocked auth; live inbox delivery was not tested and no member password was changed.
+
 - [x] Inspect running usage and redundant background requests.
 - [x] Reduce unnecessary requests without changing app behavior or reminder timing.
 - [x] Test the optimized flows and document measurement limits: 12 tests passed; signed-in Meetings refresh reused avatar URLs; credit savings require post-publish usage comparison. Schedules and instance size unchanged.

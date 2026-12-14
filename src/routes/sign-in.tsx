@@ -164,6 +164,12 @@ function SignInPage() {
           </div>
         </div>
 
+        <div className="text-right">
+          <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+            Forgot password?
+          </Link>
+        </div>
+
         {error && (
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}
