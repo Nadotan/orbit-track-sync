@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   CircleCheck,
   CircleX,
   Clock,
@@ -127,6 +128,8 @@ function MeetingsPage() {
   const [editing, setEditing] = useState<Meeting | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(emptyForm());
+  const [showMoreMeetings, setShowMoreMeetings] = useState(false);
+  const meetingsListRef = useRef<HTMLDivElement>(null);
 
   const [workshop, setWorkshop] = useState<WorkshopStatus | null>(null);
   const [workshopLoading, setWorkshopLoading] = useState(true);
@@ -188,6 +191,40 @@ function MeetingsPage() {
 
   const list = tab === "upcoming" ? upcoming : past;
   const openMeeting = meetings.find((m) => m.id === openId) ?? null;
+
+  useEffect(() => {
+    const update = () => {
+      const element = meetingsListRef.current;
+      setShowMoreMeetings(
+        Boolean(element && element.getBoundingClientRect().bottom > window.innerHeight + 48),
+      );
+    };
+    const frame = window.requestAnimationFrame(update);
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [list]);
+
+  function scrollToNextMeeting() {
+    const element = meetingsListRef.current;
+    if (!element) return;
+
+    const next = Array.from(
+      element.querySelectorAll<HTMLElement>("[data-meeting-card]"),
+    ).find((card) => card.getBoundingClientRect().top > window.innerHeight - 120);
+
+    if (next) {
+      window.scrollTo({
+        top: next.getBoundingClientRect().top + window.scrollY - 96,
+        behavior: "smooth",
+      });
+    }
+  }
 
   async function handleWorkshopChange(isOpen: boolean) {
     if (workshopSaving || !workshop) {
@@ -431,7 +468,7 @@ function MeetingsPage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div ref={meetingsListRef} className="grid gap-4 md:grid-cols-2">
         {list.map(({ m, when }) => {
           const mine = rsvpFor(m.id);
           const { attending, mentors } = breakdown(m);
@@ -440,6 +477,7 @@ function MeetingsPage() {
           return (
             <article
               key={m.id}
+              data-meeting-card
               role="button"
               tabIndex={0}
               onClick={() => setOpenId(m.id)}
@@ -624,6 +662,19 @@ function MeetingsPage() {
           );
         })}
       </div>
+
+      {showMoreMeetings && (
+        <Button
+          type="button"
+          variant="secondary"
+          className="fixed bottom-24 left-1/2 z-40 h-9 -translate-x-1/2 gap-1.5 rounded-full border border-border bg-background/95 px-4 text-xs shadow-lg backdrop-blur md:bottom-8"
+          onClick={scrollToNextMeeting}
+          aria-label="Scroll down for more meetings"
+        >
+          <ChevronDown className="size-4 animate-bounce" />
+          More meetings below
+        </Button>
+      )}
 
       {isAdmin && (
         <Button

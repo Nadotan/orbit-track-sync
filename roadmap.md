@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Move the more-below cue from Calendar to Meetings and scroll to the next hidden meeting card.
+
 - [x] Make calendar event creation faster with a prominent create button, day shortcuts, and duration presets.
 - [x] Keep clipped events discoverable with scrollable day cells and more-below controls in calendar views.
 - [ ] Verify calendar creation and scroll cues on desktop and mobile; 14 calendar tests and the build pass, but both signed-in browser accounts redirect to onboarding.
