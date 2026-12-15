@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] Make calendar event creation faster with a prominent create button, day shortcuts, and duration presets.
+- [ ] Keep clipped events discoverable with scrollable day cells and more-below controls in calendar views.
+- [ ] Verify calendar creation and scroll cues on desktop and mobile without changing permissions or event data.
+
 - [x] Add password reset request and public recovery screens.
 - [x] Verify recovery validation, request errors, and password updates: seven unit tests and five browser checks passed with mocked auth; live inbox delivery was not tested and no member password was changed.
 

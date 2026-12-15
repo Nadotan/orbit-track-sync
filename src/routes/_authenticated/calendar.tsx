@@ -46,6 +46,64 @@ const fromKey = (key: string) => new Date(`${key}T12:00:00`);
 const HOUR_HEIGHT = 56;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
+function useScrollDownCue<T extends HTMLElement>(active: boolean, watch: unknown) {
+  const ref = useRef<T>(null);
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    if (!active) {
+      setShow(false);
+      return;
+    }
+
+    const element = ref.current;
+    if (!element) return;
+
+    const update = () => {
+      setShow(element.scrollHeight - element.scrollTop - element.clientHeight > 12);
+    };
+    const frame = window.requestAnimationFrame(update);
+    element.addEventListener("scroll", update, { passive: true });
+
+    const observer = typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(update);
+    observer?.observe(element);
+    if (element.firstElementChild) observer?.observe(element.firstElementChild);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      element.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [active, watch]);
+
+  return {
+    ref,
+    show,
+    scrollDown: () => {
+      const element = ref.current;
+      element?.scrollBy({ top: element.clientHeight * 0.8, behavior: "smooth" });
+    },
+  };
+}
+
+function MoreBelowButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      className="absolute bottom-3 left-1/2 z-30 h-8 -translate-x-1/2 gap-1 rounded-full border border-border bg-background/95 px-3 text-xs shadow-md backdrop-blur"
+      onClick={onClick}
+      aria-label="Scroll down for more events"
+    >
+      More events below
+      <ChevronDown className="size-3.5" />
+    </Button>
+  );
+}
+
 const minutes = (value: string) => {
   const [hour, minute] = value.split(":").map(Number);
   return (hour ?? 0) * 60 + (minute ?? 0);
@@ -87,6 +145,58 @@ function HourLabels() {
   );
 }
 
+function DayEvents({
+  date,
+  events,
+  colors,
+  onOpen,
+}: {
+  date: string;
+  events: CalendarEvent[];
+  colors: (id: string) => string;
+  onOpen: (event: CalendarEvent) => void;
+}) {
+  const { ref, show, scrollDown } = useScrollDownCue<HTMLDivElement>(true, events);
+
+  return (
+    <>
+      <div
+        ref={ref}
+        className="relative z-10 min-h-0 flex-1 space-y-[2px] overflow-y-auto overscroll-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {events.map((event) => (
+          <button
+            key={event.id}
+            type="button"
+            dir="auto"
+            title={`${event.title}${event.all_day ? "" : ` · ${event.start_time}`}`}
+            aria-label={`Open ${event.title}`}
+            className={cn(
+              "block h-[17px] w-full min-w-0 truncate rounded-[2px] border-l-[2px] px-[2px] text-start text-[9px] font-medium leading-[17px] hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:h-[19px] sm:text-[11px] sm:leading-[19px]",
+              colors(event.calendar_id),
+            )}
+            onClick={() => onOpen(event)}
+          >
+            {event.title}
+          </button>
+        ))}
+      </div>
+
+      {show && (
+        <button
+          type="button"
+          className="absolute inset-x-0 bottom-0 z-30 flex h-5 items-center justify-center gap-0.5 bg-gradient-to-t from-card via-card/95 to-transparent text-[9px] font-semibold text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          onClick={scrollDown}
+          aria-label={`Scroll for more events on ${format(fromKey(date), "MMMM d")}`}
+        >
+          <span className="hidden sm:inline">More</span>
+          <ChevronDown className="size-3.5 animate-bounce" />
+        </button>
+      )}
+    </>
+  );
+}
+
 function TimeGrid({
   date, events, colors, now, canManage, onCreate, onOpen,
 }: {
@@ -105,7 +215,11 @@ function TimeGrid({
 
   return (
     <div
-      className="relative h-[1344px] min-w-0 border-r border-border bg-card"
+      className={cn(
+        "relative h-[1344px] min-w-0 border-r border-border bg-card",
+        canManage && "cursor-crosshair",
+      )}
+      title={canManage ? "Click an empty time to create an event" : undefined}
       onClick={(event) => {
         if (!canManage || event.target !== event.currentTarget) return;
         const rect = event.currentTarget.getBoundingClientRect();
@@ -230,6 +344,7 @@ function CalendarPage() {
   const [visibilityPending, setVisibilityPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const [timeEventsBelow, setTimeEventsBelow] = useState(false);
 
   const [calendarEditor, setCalendarEditor] = useState<{
     id?: string;
@@ -248,7 +363,6 @@ function CalendarPage() {
     affectsMeetings: boolean;
   } | null>(null);
 
-  const timeScroll = useRef<HTMLDivElement>(null);
   const lastScrollKey = useRef("");
 
   const hidden = hiddenOverride ?? data.hiddenIds;
@@ -258,6 +372,16 @@ function CalendarPage() {
     () => data.events.filter((e) => !hiddenSet.has(e.calendar_id)),
     [data.events, hiddenSet],
   );
+  const {
+    ref: timeScroll,
+    show: showTimeMore,
+    scrollDown: scrollTimeDown,
+  } = useScrollDownCue<HTMLDivElement>(view === "day" || view === "week", visible);
+  const {
+    ref: agendaScroll,
+    show: showAgendaMore,
+    scrollDown: scrollAgendaDown,
+  } = useScrollDownCue<HTMLDivElement>(view === "agenda", visible);
 
   const calendarById = useMemo(
     () => new Map<string, Calendar>(data.calendars.map((c) => [c.id, c])),
@@ -297,10 +421,7 @@ function CalendarPage() {
 
   const selectedDayEvents = sortEvents(displayEvents(selectedDate));
 
-  // The number of week rows determines how much room each row receives.
-  // In six-week months show one event preview; otherwise show up to two.
   const weekCount = monthDays.length / 7;
-  const mobileEventsPerCell = weekCount === 6 ? 1 : 2;
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -332,6 +453,40 @@ function CalendarPage() {
       lastScrollKey.current = key;
     }
   }, [view, selectedDate, visible]);
+
+  useEffect(() => {
+    if (view !== "day" && view !== "week") {
+      setTimeEventsBelow(false);
+      return;
+    }
+
+    const element = timeScroll.current;
+    if (!element) return;
+    const days = view === "week"
+      ? new Set(eachDayOfInterval({ start: startOfWeek(anchor), end: endOfWeek(anchor) }).map(dateKey))
+      : new Set([selectedDate]);
+
+    const update = () => {
+      const viewportBottom = element.scrollTop + element.clientHeight;
+      setTimeEventsBelow(visible.some((event) =>
+        !event.all_day &&
+        event.start_date === event.end_date &&
+        days.has(event.start_date) &&
+        (minutes(event.start_time) / 60) * HOUR_HEIGHT > viewportBottom - 24
+      ));
+    };
+
+    const frame = window.requestAnimationFrame(update);
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(element);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      element.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [anchor, selectedDate, view, visible]);
 
   async function reload(affectsMeetings = false) {
     await queryClient.invalidateQueries({
@@ -565,7 +720,7 @@ function CalendarPage() {
               <div
                 key={key}
                 className={cn(
-                  "group relative min-h-0 min-w-0 overflow-hidden border-b border-r border-border bg-card px-[2px] pt-0.5 sm:px-1",
+                  "group relative flex min-h-0 min-w-0 flex-col overflow-hidden border-b border-r border-border bg-card px-[2px] pt-0.5 sm:px-1",
                   !inMonth && "bg-muted/20",
                   key === selectedDate && "bg-primary/5",
                 )}
@@ -577,7 +732,7 @@ function CalendarPage() {
                   aria-label={`${format(day, "EEEE, MMMM d")}, ${events.length} events. Open day view.`}
                 />
 
-                <div className="pointer-events-none relative mb-0.5 flex justify-center sm:justify-start">
+                <div className="pointer-events-none relative z-20 mb-0.5 flex shrink-0 justify-center sm:justify-start">
                   <span
                     className={cn(
                       "grid size-5 place-items-center rounded-full text-[11px] font-medium tabular-nums sm:size-6 sm:text-xs",
@@ -592,35 +747,24 @@ function CalendarPage() {
                   </span>
                 </div>
 
-                <div className="relative z-10 space-y-[2px]">
-                  {events.slice(0, mobileEventsPerCell).map((event) => (
-                    <button
-                      key={event.id}
-                      type="button"
-                      dir="auto"
-                      title={event.title}
-                      aria-label={`Open ${event.title}`}
-                      className={cn(
-                        "block h-[17px] w-full min-w-0 truncate rounded-[2px] border-l-[2px] px-[2px] text-start text-[9px] font-medium leading-[17px] hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:h-[19px] sm:text-[11px] sm:leading-[19px]",
-                        color(event.calendar_id).event,
-                      )}
-                      onClick={() => setDetail(event)}
-                    >
-                      {event.title}
-                    </button>
-                  ))}
+                {data.canManage && (
+                  <button
+                    type="button"
+                    className="absolute right-0.5 top-0.5 z-30 grid size-5 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                    onClick={() => newEvent(key)}
+                    aria-label={`Create event on ${format(day, "MMMM d")}`}
+                    title="Create event"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                )}
 
-                  {events.length > mobileEventsPerCell && (
-                    <button
-                      type="button"
-                      className="absolute right-0 top-0 z-20 rounded bg-background/90 px-0.5 text-[9px] font-medium text-muted-foreground hover:underline"
-                      aria-label={`${events.length - mobileEventsPerCell} more events on ${format(day, "MMMM d")}`}
-                      onClick={() => openDay(day)}
-                    >
-                      +{events.length - mobileEventsPerCell}
-                    </button>
-                  )}
-                </div>
+                <DayEvents
+                  date={key}
+                  events={events}
+                  colors={(id) => color(id).event}
+                  onOpen={setDetail}
+                />
               </div>
             );
           })}
@@ -674,12 +818,13 @@ function CalendarPage() {
 
         {!week && allDayRow(selectedDate)}
 
-        <div
-          ref={timeScroll}
-          role="region"
-          aria-label={week ? "Scrollable week timeline" : "Scrollable day timeline"}
-          className="min-h-0 flex-1 overflow-auto overscroll-contain"
-        >
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={timeScroll}
+            role="region"
+            aria-label={week ? "Scrollable week timeline" : "Scrollable day timeline"}
+            className="h-full overflow-auto overscroll-contain"
+          >
           <div className={cn(week && "min-w-[910px] lg:min-w-0")}>
             {week && (
               <div className="sticky top-0 z-20 grid grid-cols-[3.25rem_repeat(7,minmax(0,1fr))] border-b bg-background shadow-sm">
@@ -751,6 +896,8 @@ function CalendarPage() {
               ))}
             </div>
           </div>
+          </div>
+          {showTimeMore && timeEventsBelow && <MoreBelowButton onClick={scrollTimeDown} />}
         </div>
       </div>
     );
@@ -758,15 +905,18 @@ function CalendarPage() {
 
   function agendaView() {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 lg:px-6">
-        <div className="mx-auto max-w-3xl divide-y divide-border">
-          {agendaEvents.map((e) => eventRow(e, true))}
-          {agendaEvents.length === 0 && (
-            <p className="py-12 text-center text-sm text-muted-foreground">
-              No events this month.
-            </p>
-          )}
+      <div className="relative min-h-0 flex-1">
+        <div ref={agendaScroll} className="h-full overflow-y-auto px-3 py-3 lg:px-6">
+          <div className="mx-auto max-w-3xl divide-y divide-border">
+            {agendaEvents.map((e) => eventRow(e, true))}
+            {agendaEvents.length === 0 && (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                No events this month.
+              </p>
+            )}
+          </div>
         </div>
+        {showAgendaMore && <MoreBelowButton onClick={scrollAgendaDown} />}
       </div>
     );
   }
@@ -779,7 +929,7 @@ function CalendarPage() {
         : format(anchor, "MMMM yyyy");
 
   return (
-    <div className="-mx-4 -mb-28 -mt-6 flex h-[calc(100dvh-12rem)] min-h-0 flex-col overflow-hidden border-y border-border bg-card sm:mx-0 sm:mb-0 sm:mt-0 md:h-[calc(100dvh-8rem)] sm:rounded-xl sm:border">
+    <div className="relative -mx-4 -mb-28 -mt-6 flex h-[calc(100dvh-12rem)] min-h-0 flex-col overflow-hidden border-y border-border bg-card sm:mx-0 sm:mb-0 sm:mt-0 md:h-[calc(100dvh-8rem)] sm:rounded-xl sm:border">
       <header className="shrink-0 border-b border-border bg-background px-2 py-2 sm:px-3">
         <div className="flex min-w-0 items-center gap-1">
           {view === "month" ? (
@@ -837,17 +987,6 @@ function CalendarPage() {
             <ChevronRight className="size-4" />
           </Button>
 
-          {data.canManage && (
-            <Button
-              type="button"
-              size="icon"
-              className="size-8 shrink-0 rounded-lg"
-              aria-label="Create event"
-              onClick={() => newEvent()}
-            >
-              <Plus className="size-4" />
-            </Button>
-          )}
         </div>
 
         <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -1016,6 +1155,18 @@ function CalendarPage() {
         agendaView()
       ) : (
         timeView()
+      )}
+
+      {data.canManage && data.calendars.length > 0 && (
+        <Button
+          type="button"
+          className="absolute bottom-4 right-4 z-40 h-11 gap-1.5 rounded-full px-4 shadow-lg"
+          aria-label="Create event"
+          onClick={() => newEvent()}
+        >
+          <Plus className="size-5" />
+          New event
+        </Button>
       )}
 
       <Dialog open={showJump} onOpenChange={setShowJump}>
@@ -1341,6 +1492,34 @@ function CalendarPage() {
                 </div>
               </div>
 
+              {!eventEditor.allDay && eventEditor.startDate === eventEditor.endDate && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Duration</span>
+                  {[30, 60, 120].map((duration) => {
+                    const selected = minutes(eventEditor.endTime) - minutes(eventEditor.startTime) === duration;
+                    return (
+                      <button
+                        key={duration}
+                        type="button"
+                        aria-pressed={selected}
+                        className={cn(
+                          "rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
+                          selected
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                        )}
+                        onClick={() => setEventEditor({
+                          ...eventEditor,
+                          endTime: toTime(minutes(eventEditor.startTime) + duration),
+                        })}
+                      >
+                        {duration < 60 ? `${duration}m` : `${duration / 60}h`}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <details
                 className="rounded-lg border border-border bg-muted/20 p-3"
                 ref={(el) => {
@@ -1452,7 +1631,7 @@ function CalendarPage() {
                   {busy && (
                     <Loader2 className="mr-1 size-4 animate-spin" />
                   )}
-                  Save event
+                  {eventEditor.id ? "Save changes" : "Create event"}
                 </Button>
               </div>
             </form>
