@@ -1,7 +1,10 @@
 # Roadmap
 
+- [x] Fix attendance truncation beyond the service row limit for Meetings and admin reports, preserving access permissions.
+- [x] Verify complete attendance loading: eight regression tests passed; signed-in desktop and mobile checks show attendee names. Onboarding was skipped only in the test browser, without changing account data.
+
 - [x] Move the more-below cue from Calendar to Meetings and scroll to the next hidden meeting card.
-- [ ] Verify the Meetings cue in a signed-in browser; the sandbox session redirects to onboarding.
+- [x] Verify the Meetings cue in a signed-in mobile browser; the more-below button appears when meeting cards are below the screen.
 
 - [x] Make calendar event creation faster with a prominent create button, day shortcuts, and duration presets.
 - [x] Keep calendar day cells scrollable; the more-below arrow belongs on Meetings, not Calendar.

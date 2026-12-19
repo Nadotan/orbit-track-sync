@@ -14,6 +14,7 @@ import type { Session } from "@supabase/supabase-js";
 
 import { supabase } from "@/integrations/supabase/client";
 import { CLOCK_ENABLED } from "./feature-flags";
+import { readAllPages } from "./read-all-pages";
 import { completeOnboardingProfile } from "./profile.functions";
 import { getCachedAvatarPaths, signAvatarPath } from "./avatars";
 import {
@@ -178,14 +179,18 @@ async function fetchDb(
       },
     }),
 
-    supabase
+    readAllPages((from, to) => supabase
       .from("meetings")
       .select("id, title, date, time, team_id, recurrence, locked")
-      .order("date"),
+      .order("date")
+      .order("id")
+      .range(from, to)),
 
-    supabase
+    readAllPages((from, to) => supabase
       .from("rsvps")
-      .select("id, user_id, meeting_id, status, created_at, cancelled"),
+      .select("id, user_id, meeting_id, status, created_at, cancelled")
+      .order("id")
+      .range(from, to)),
 
     queryClient.fetchQuery({
       queryKey: ["pom-store-part", currentUserId, "memberships"],
@@ -203,14 +208,6 @@ async function fetchDb(
       },
     }),
   ]);
-
-  const failedRead = [meetings, rsvps].find(
-    (result) => result.error,
-  );
-
-  if (failedRead?.error) {
-    throw new Error(failedRead.error.message);
-  }
 
   const isAdmin = (roles.data ?? []).some(
     (role) =>
@@ -357,7 +354,7 @@ async function fetchDb(
       description: entry.description,
     })),
 
-    meetings: (meetings.data ?? []).map((meeting) => ({
+    meetings: meetings.map((meeting) => ({
       id: meeting.id,
       title: meeting.title,
       date: meeting.date,
@@ -367,7 +364,7 @@ async function fetchDb(
       locked: meeting.locked ?? false,
     })),
 
-    rsvps: (rsvps.data ?? []).map((rsvp) => ({
+    rsvps: rsvps.map((rsvp) => ({
       id: rsvp.id,
       userId: rsvp.user_id,
       meetingId: rsvp.meeting_id,
