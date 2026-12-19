@@ -1,10 +1,11 @@
 # Roadmap
 
-- [ ] Move the more-below cue from Calendar to Meetings and scroll to the next hidden meeting card.
+- [x] Move the more-below cue from Calendar to Meetings and scroll to the next hidden meeting card.
+- [ ] Verify the Meetings cue in a signed-in browser; the sandbox session redirects to onboarding.
 
 - [x] Make calendar event creation faster with a prominent create button, day shortcuts, and duration presets.
-- [x] Keep clipped events discoverable with scrollable day cells and more-below controls in calendar views.
-- [ ] Verify calendar creation and scroll cues on desktop and mobile; 14 calendar tests and the build pass, but both signed-in browser accounts redirect to onboarding.
+- [x] Keep calendar day cells scrollable; the more-below arrow belongs on Meetings, not Calendar.
+- [ ] Verify calendar creation on desktop and mobile; 14 calendar tests and the build pass, but signed-in browser accounts redirect to onboarding.
 
 - [x] Add password reset request and public recovery screens.
 - [x] Verify recovery validation, request errors, and password updates: seven unit tests and five browser checks passed with mocked auth; live inbox delivery was not tested and no member password was changed.

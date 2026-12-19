@@ -46,64 +46,6 @@ const fromKey = (key: string) => new Date(`${key}T12:00:00`);
 const HOUR_HEIGHT = 56;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
-function useScrollDownCue<T extends HTMLElement>(active: boolean, watch: unknown) {
-  const ref = useRef<T>(null);
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    if (!active) {
-      setShow(false);
-      return;
-    }
-
-    const element = ref.current;
-    if (!element) return;
-
-    const update = () => {
-      setShow(element.scrollHeight - element.scrollTop - element.clientHeight > 12);
-    };
-    const frame = window.requestAnimationFrame(update);
-    element.addEventListener("scroll", update, { passive: true });
-
-    const observer = typeof ResizeObserver === "undefined"
-      ? null
-      : new ResizeObserver(update);
-    observer?.observe(element);
-    if (element.firstElementChild) observer?.observe(element.firstElementChild);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      element.removeEventListener("scroll", update);
-      observer?.disconnect();
-    };
-  }, [active, watch]);
-
-  return {
-    ref,
-    show,
-    scrollDown: () => {
-      const element = ref.current;
-      element?.scrollBy({ top: element.clientHeight * 0.8, behavior: "smooth" });
-    },
-  };
-}
-
-function MoreBelowButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Button
-      type="button"
-      variant="secondary"
-      size="sm"
-      className="absolute bottom-3 left-1/2 z-30 h-8 -translate-x-1/2 gap-1 rounded-full border border-border bg-background/95 px-3 text-xs shadow-md backdrop-blur"
-      onClick={onClick}
-      aria-label="Scroll down for more events"
-    >
-      More events below
-      <ChevronDown className="size-3.5" />
-    </Button>
-  );
-}
-
 const minutes = (value: string) => {
   const [hour, minute] = value.split(":").map(Number);
   return (hour ?? 0) * 60 + (minute ?? 0);
@@ -156,12 +98,10 @@ function DayEvents({
   colors: (id: string) => string;
   onOpen: (event: CalendarEvent) => void;
 }) {
-  const { ref, show, scrollDown } = useScrollDownCue<HTMLDivElement>(true, events);
 
   return (
     <>
       <div
-        ref={ref}
         className="relative z-10 min-h-0 flex-1 space-y-[2px] overflow-y-auto overscroll-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {events.map((event) => (
@@ -182,17 +122,7 @@ function DayEvents({
         ))}
       </div>
 
-      {show && (
-        <button
-          type="button"
-          className="absolute inset-x-0 bottom-0 z-30 flex h-5 items-center justify-center gap-0.5 bg-gradient-to-t from-card via-card/95 to-transparent text-[9px] font-semibold text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-          onClick={scrollDown}
-          aria-label={`Scroll for more events on ${format(fromKey(date), "MMMM d")}`}
-        >
-          <span className="hidden sm:inline">More</span>
-          <ChevronDown className="size-3.5 animate-bounce" />
-        </button>
-      )}
+
     </>
   );
 }
@@ -344,7 +274,6 @@ function CalendarPage() {
   const [visibilityPending, setVisibilityPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  const [timeEventsBelow, setTimeEventsBelow] = useState(false);
 
   const [calendarEditor, setCalendarEditor] = useState<{
     id?: string;
@@ -372,16 +301,7 @@ function CalendarPage() {
     () => data.events.filter((e) => !hiddenSet.has(e.calendar_id)),
     [data.events, hiddenSet],
   );
-  const {
-    ref: timeScroll,
-    show: showTimeMore,
-    scrollDown: scrollTimeDown,
-  } = useScrollDownCue<HTMLDivElement>(view === "day" || view === "week", visible);
-  const {
-    ref: agendaScroll,
-    show: showAgendaMore,
-    scrollDown: scrollAgendaDown,
-  } = useScrollDownCue<HTMLDivElement>(view === "agenda", visible);
+  const timeScroll = useRef<HTMLDivElement>(null);
 
   const calendarById = useMemo(
     () => new Map<string, Calendar>(data.calendars.map((c) => [c.id, c])),
@@ -453,40 +373,6 @@ function CalendarPage() {
       lastScrollKey.current = key;
     }
   }, [view, selectedDate, visible]);
-
-  useEffect(() => {
-    if (view !== "day" && view !== "week") {
-      setTimeEventsBelow(false);
-      return;
-    }
-
-    const element = timeScroll.current;
-    if (!element) return;
-    const days = view === "week"
-      ? new Set(eachDayOfInterval({ start: startOfWeek(anchor), end: endOfWeek(anchor) }).map(dateKey))
-      : new Set([selectedDate]);
-
-    const update = () => {
-      const viewportBottom = element.scrollTop + element.clientHeight;
-      setTimeEventsBelow(visible.some((event) =>
-        !event.all_day &&
-        event.start_date === event.end_date &&
-        days.has(event.start_date) &&
-        (minutes(event.start_time) / 60) * HOUR_HEIGHT > viewportBottom - 24
-      ));
-    };
-
-    const frame = window.requestAnimationFrame(update);
-    element.addEventListener("scroll", update, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(element);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      element.removeEventListener("scroll", update);
-      observer?.disconnect();
-    };
-  }, [anchor, selectedDate, view, visible]);
 
   async function reload(affectsMeetings = false) {
     await queryClient.invalidateQueries({
@@ -897,7 +783,6 @@ function CalendarPage() {
             </div>
           </div>
           </div>
-          {showTimeMore && timeEventsBelow && <MoreBelowButton onClick={scrollTimeDown} />}
         </div>
       </div>
     );
@@ -906,7 +791,7 @@ function CalendarPage() {
   function agendaView() {
     return (
       <div className="relative min-h-0 flex-1">
-        <div ref={agendaScroll} className="h-full overflow-y-auto px-3 py-3 lg:px-6">
+        <div className="h-full overflow-y-auto px-3 py-3 lg:px-6">
           <div className="mx-auto max-w-3xl divide-y divide-border">
             {agendaEvents.map((e) => eventRow(e, true))}
             {agendaEvents.length === 0 && (
@@ -916,7 +801,6 @@ function CalendarPage() {
             )}
           </div>
         </div>
-        {showAgendaMore && <MoreBelowButton onClick={scrollAgendaDown} />}
       </div>
     );
   }

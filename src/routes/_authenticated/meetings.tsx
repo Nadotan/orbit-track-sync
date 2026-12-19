@@ -196,17 +196,21 @@ function MeetingsPage() {
     const update = () => {
       const element = meetingsListRef.current;
       setShowMoreMeetings(
-        Boolean(element && element.getBoundingClientRect().bottom > window.innerHeight + 48),
+        Boolean(element && Array.from(element.querySelectorAll<HTMLElement>("[data-meeting-card]"))
+          .some((card) => card.getBoundingClientRect().bottom > window.innerHeight - 112)),
       );
     };
     const frame = window.requestAnimationFrame(update);
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
+    const observer = new ResizeObserver(update);
+    if (meetingsListRef.current) observer.observe(meetingsListRef.current);
 
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
+      observer.disconnect();
     };
   }, [list]);
 
@@ -216,12 +220,12 @@ function MeetingsPage() {
 
     const next = Array.from(
       element.querySelectorAll<HTMLElement>("[data-meeting-card]"),
-    ).find((card) => card.getBoundingClientRect().top > window.innerHeight - 120);
+    ).find((card) => card.getBoundingClientRect().bottom > window.innerHeight - 112);
 
     if (next) {
       window.scrollTo({
-        top: next.getBoundingClientRect().top + window.scrollY - 96,
-        behavior: "smooth",
+        top: Math.max(window.scrollY + window.innerHeight * 0.6, next.getBoundingClientRect().top + window.scrollY - 96),
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
     }
   }
