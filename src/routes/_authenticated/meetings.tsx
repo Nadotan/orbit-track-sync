@@ -289,9 +289,14 @@ function MeetingsPage() {
 
     setRsvp(meetingId, status);
 
-    toast[status === "Attending" ? "success" : "warning"](
-      status === "Attending" ? "You're marked as attending" : "Marked as can't attend",
-    );
+    if (status === "Attending") {
+      toast.success("You're marked as attending");
+    } else {
+      toast.warning("Marked as can't attend", {
+        description: "Please contact your team lead, Nadav, or Zozo.",
+        duration: 8000,
+      });
+    }
   }
 
   function breakdown(meeting: Meeting) {
