@@ -1271,7 +1271,7 @@ function PollCard({
   const hasVote = poll.userOptionId !== null;
 
   return (
-    <Card className="relative isolate overflow-hidden rounded-[2rem] border border-slate-200 bg-white text-slate-950 shadow-[0_18px_60px_-28px_rgba(15,23,42,0.35)]">
+    <Card className="relative isolate overflow-hidden rounded-[2rem] border border-slate-200 bg-white text-slate-950 shadow-[0_18px_60px_-28px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-50">
       {featured && <PollConfetti />}
 
       <CardContent className="relative z-10 p-4 sm:p-7">
@@ -1279,7 +1279,7 @@ function PollCard({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="rounded-full border-0 bg-violet-100 text-violet-700 hover:bg-violet-100">
+                <Badge className="rounded-full border-0 bg-violet-100 text-violet-700 hover:bg-violet-100 dark:bg-violet-950/60 dark:text-violet-300 dark:hover:bg-violet-950/60">
                   <Sparkles className="mr-1 size-3" />
                   {poll.label}
                 </Badge>
@@ -1287,14 +1287,14 @@ function PollCard({
                 {closed ? (
                   <Badge
                     variant="outline"
-                    className="rounded-full border-slate-200 bg-slate-50 text-slate-600"
+                    className="rounded-full border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                   >
                     Closed
                   </Badge>
                 ) : hasVote ? (
                   <Badge
                     variant="outline"
-                    className="rounded-full border-emerald-200 bg-emerald-50 text-emerald-700"
+                    className="rounded-full border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
                   >
                     <Check className="mr-1 size-3" />
                     You voted
@@ -1302,7 +1302,7 @@ function PollCard({
                 ) : (
                   <Badge
                     variant="outline"
-                    className="rounded-full border-amber-200 bg-amber-50 text-amber-700"
+                    className="rounded-full border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
                   >
                     Your vote is waiting
                   </Badge>
@@ -1314,7 +1314,7 @@ function PollCard({
               </h2>
 
               {poll.description && (
-                <p className="mt-2 max-w-2xl whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600">
+                <p className="mt-2 max-w-2xl whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                   {poll.description}
                 </p>
               )}
@@ -1340,8 +1340,8 @@ function PollCard({
                   className={cn(
                     "group relative w-full overflow-hidden rounded-2xl border p-3.5 text-left transition-all sm:p-4",
                     selected
-                      ? "border-violet-400 bg-violet-50 shadow-sm"
-                      : "border-slate-200 bg-white hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-sm",
+                      ? "border-violet-400 bg-violet-50 shadow-sm dark:border-violet-500 dark:bg-violet-950/50"
+                      : "border-slate-200 bg-white hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:hover:border-violet-500",
                     closed && "cursor-default hover:translate-y-0",
                   )}
                   onClick={() => void onVote(poll, option.id)}
@@ -1350,8 +1350,8 @@ function PollCard({
                     className={cn(
                       "pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-500",
                       selected
-                        ? "bg-violet-100/80"
-                        : "bg-slate-100/80",
+                        ? "bg-violet-100/80 dark:bg-violet-900/60"
+                        : "bg-slate-100/80 dark:bg-slate-800/80",
                     )}
                     style={{ width: `${option.percentage}%` }}
                   />
@@ -1362,7 +1362,7 @@ function PollCard({
                         "grid size-9 shrink-0 place-items-center rounded-full border text-sm font-semibold",
                         selected
                           ? "border-violet-500 bg-violet-600 text-white"
-                          : "border-slate-200 bg-white text-slate-500",
+                          : "border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
                       )}
                     >
                       {busy ? (
@@ -1387,14 +1387,14 @@ function PollCard({
                         )}
 
                         {leading && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                             <Trophy className="size-3" />
                             Leading
                           </span>
                         )}
                       </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                         <span>
                           {option.votes} vote
                           {option.votes === 1 ? "" : "s"}
@@ -1412,7 +1412,7 @@ function PollCard({
                       </div>
                     </div>
 
-                    <span className="shrink-0 text-lg font-bold tabular-nums text-slate-800 sm:text-xl">
+                    <span className="shrink-0 text-lg font-bold tabular-nums text-slate-800 sm:text-xl dark:text-slate-100">
                       {option.percentage}%
                     </span>
                   </div>
@@ -1421,8 +1421,8 @@ function PollCard({
             })}
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <Users className="size-3.5" />
                 {poll.totalVotes} vote
@@ -1435,7 +1435,7 @@ function PollCard({
               </span>
             </div>
 
-            <p className="text-xs font-medium text-slate-600">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
               {closed
                 ? "Final result"
                 : hasVote
@@ -1466,12 +1466,12 @@ function CountdownBubble({
 
   if (remaining <= 0) {
     return (
-      <div className="shrink-0 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-center">
+      <div className="shrink-0 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-center dark:border-slate-800 dark:bg-slate-900">
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
           Poll closed
         </p>
 
-        <p className="mt-1 text-sm font-bold text-slate-700">
+        <p className="mt-1 text-sm font-bold text-slate-700 dark:text-slate-200">
           Final results
         </p>
       </div>
@@ -1479,13 +1479,13 @@ function CountdownBubble({
   }
 
   return (
-    <div className="w-full shrink-0 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-center shadow-sm sm:w-auto">
-      <p className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-violet-500">
+    <div className="w-full shrink-0 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-center shadow-sm sm:w-auto dark:border-violet-800 dark:bg-violet-950/50">
+      <p className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-violet-500 dark:text-violet-300">
         <Clock3 className="size-3" />
         Time left
       </p>
 
-      <p className="mt-1 font-mono text-lg font-bold tabular-nums text-violet-800">
+      <p className="mt-1 font-mono text-lg font-bold tabular-nums text-violet-800 dark:text-violet-200">
         {days > 0 ? `${days}d ` : ""}
         {String(hours).padStart(2, "0")}:
         {String(minutes).padStart(2, "0")}:

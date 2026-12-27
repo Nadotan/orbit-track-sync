@@ -40,6 +40,7 @@ import {
 import {
   PushToggle,
 } from "@/components/push-toggle";
+import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Avatar,
   AvatarFallback,
@@ -993,6 +994,8 @@ export function AppHeader() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+
           <PushToggle />
 
           <Sheet
