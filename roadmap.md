@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Soften dark mode with neutral charcoal surfaces and restrained purple accents.
+- [x] Add a dismissible notification-enable popup for non-mentor members using existing device registration checks.
+- [x] Verify notification popup states, mentor exclusion, and the updated dark palette: signed-in desktop/mobile checks passed with simulated device permissions; all 36 tests passed. No real push registration or notification was sent.
+
 - [x] Fix attendance truncation beyond the service row limit for Meetings and admin reports, preserving access permissions.
 - [x] Verify complete attendance loading: eight regression tests passed; signed-in desktop and mobile checks show attendee names. Onboarding was skipped only in the test browser, without changing account data.
 

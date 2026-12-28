@@ -4,6 +4,8 @@ import { BellOff, BellRing } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { shouldPromptForNotifications } from "@/lib/notification-prompt";
 import {
   Tooltip,
   TooltipContent,
@@ -26,6 +28,8 @@ export function PushToggle() {
   const [supported, setSupported] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checkedUserId, setCheckedUserId] = useState<string | null>(null);
+  const [dismissedUserId, setDismissedUserId] = useState<string | null>(null);
   const [permission, setPermission] = useState<PushPermissionState | "unknown">("unknown");
   const permissionRef = useRef<PushPermissionState | "unknown">("unknown");
   useEffect(() => {
@@ -46,12 +50,14 @@ export function PushToggle() {
         setSupported(state.supported);
         applyPermission(state.permission);
         setEnabled(state.enabled);
+        setCheckedUserId(userId);
       } catch {
         if (!active) return;
         const nextSupported = isPushSupported();
         setSupported(nextSupported);
         if (nextSupported) applyPermission(Notification.permission);
         setEnabled(false);
+        setCheckedUserId(userId);
       } finally {
         syncing = false;
       }
@@ -107,7 +113,8 @@ export function PushToggle() {
     }
   };
 
-  if (!supported) return null;
+  const promptOpen = checkedUserId === userId && dismissedUserId !== userId &&
+    shouldPromptForNotifications(currentUser.roles, enabled);
 
   const tooltipText = enabled
     ? "Push notifications on"
@@ -118,6 +125,28 @@ export function PushToggle() {
         : "Turn on push notifications";
 
   return (
+    <>
+      <Dialog open={promptOpen} onOpenChange={(open) => { if (!open && !busy) setDismissedUserId(userId); }}>
+        <DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-2xl" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onPointerDownOutside={(event) => { if (busy) event.preventDefault(); }}>
+          <div className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><BellRing className="size-6" /></div>
+          <DialogHeader>
+            <DialogTitle>Turn on notifications</DialogTitle>
+            <DialogDescription>Get workshop-opening alerts, meeting reminders, and task updates on this device.</DialogDescription>
+          </DialogHeader>
+          {!supported ? (
+            <p className="text-sm text-muted-foreground">On iPhone or iPad, open POM in Safari, tap Share → Add to Home Screen, then open POM from its icon to enable notifications. Otherwise, try a browser that supports notifications.</p>
+          ) : permission === "denied" ? (
+            <p className="text-sm text-muted-foreground">Notifications are blocked. Allow notifications for POM in your browser or phone settings, then return here.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Tap below, then choose Allow when your browser asks.</p>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => setDismissedUserId(userId)}>Not now</Button>
+            {supported && permission !== "denied" && <Button disabled={busy} onClick={() => void toggle()}>{busy ? "Turning on…" : "Turn on notifications"}</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {supported && (
     <TooltipProvider delayDuration={200}>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -138,5 +167,7 @@ export function PushToggle() {
         <TooltipContent>{tooltipText}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
+      )}
+    </>
   );
 }
